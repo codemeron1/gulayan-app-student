@@ -7,7 +7,6 @@ import { api } from '../api';
 import { toast } from 'sonner';
 
 function Records() {
-  //TODO: add loading icon while ongoing ang loading ng records.
   const [records, setRecords] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -21,31 +20,73 @@ function Records() {
   const observerTarget = useRef(null);
   const isInInitialMount = useRef(true);
 
-  const handleSearchPlants = async () => {
-    // TODO search from the the backend; in case that all records is not yet loaded
+  const handleSearchPlants = async (searchValue) => {
+    try {
+      setIsLoading(true);
+      const response = await api.get('/plants/search', {
+        params: {
+          q: searchValue
+        }
+      });
+      setRecords(response.data?.data || []);
+    } catch (error) {
+      console.error("Error searching records:", error);
+      toast.error("Error searching records.");
+    } finally {
+      setIsLoading(false);
+    }
   }
   const handleLoadRecords = async (page = 1, append = false) => {
-    //TODO: load the data from the database
-    //TODO: implement paginated data loading
+    try {
+      const loadingState = append ? setIsLoadingMore : setIsLoading;
+      loadingState(true);
+
+      const response = await api.get('/plants', {
+        params: {
+          page: page,
+          per_page: 10
+        }
+      });
+
+      const newRecords = response.data?.data || [];
+      const hasMoreRecords = newRecords.length === 10;
+
+      if (append) {
+        setRecords(prev => [...prev, ...newRecords]);
+      } else {
+        setRecords(newRecords);
+      }
+
+      setHasMore(hasMoreRecords);
+      loadingState(false);
+    } catch (error) {
+      console.error("Error loading records:", error);
+      toast.error("Error loading records.");
+      const loadingState = append ? setIsLoadingMore : setIsLoading;
+      loadingState(false);
+    }
   }
   const handleAddRecord = async (formData) => {
     try {
-      //TODO: make add new record functional
+      const response = await api.post('/plants', formData);
+      const newRecord = response.data?.data || formData;
+      setRecords(prev => [newRecord, ...prev]);
       toast.success("New record saved.");
+      setIsModalOpen(false);
     } catch (error) {
       console.error(error);
-      toast.error("Error encountered while saving record.");
+      toast.error(error?.message || "Error encountered while saving record.");
     }
-
-    setIsModalOpen(false)
   }
   const handleUpdateRecord = async (data) => {
     try {
-      //TODO make update record functional
+      const response = await api.put(`/plants/${data.id}`, data);
+      const updatedRecord = response.data?.data || data;
+      setRecords(prev => prev.map(record => record.id === updatedRecord.id ? updatedRecord : record));
       toast.success("Plant data updated.");
     } catch (error) {
       console.error(error);
-      toast.error("Error encountered during update.");
+      toast.error(error?.message || "Error encountered during update.");
     } finally {
       setIsEditRecord(false);
     }
@@ -54,13 +95,13 @@ function Records() {
     try {
       const isDelete = confirm("Are you sure you want to delete this record?");
       if (isDelete) {
-        await api.delete(`plants/${data.id}`, data);
-        setRecords(prev => prev?.filter( val => data.id !== val.id))
+        await api.delete(`/plants/${data.id}`);
+        setRecords(prev => prev?.filter(val => data.id !== val.id));
         toast.success("Plant data deleted.");
       }
     } catch (error) {
-      console.error(error)
-      toast.error("Error encountered while deleting record.");
+      console.error(error);
+      toast.error(error?.message || "Error encountered while deleting record.");
     }
   }
   const filteredRecords = records.filter(record =>
@@ -142,7 +183,15 @@ function Records() {
             type="text"
             placeholder="Search records..."
             value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            onChange={(e) => {
+              const value = e.target.value;
+              setSearchTerm(value);
+              if (value.length > 0) {
+                handleSearchPlants(value);
+              } else {
+                handleLoadRecords(1, false);
+              }
+            }}
             className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 
               focus:ring-green-500 focus:border-transparent outline-none"
           />
@@ -150,7 +199,6 @@ function Records() {
       </div>
 
       {/* Records Table */}
-      {/* TODO implement pagination plants table */}
       <div className="bg-white rounded-lg shadow-md border border-gray-100 overflow-hidden">
         <div className="overflow-x-auto max-h-[580px] overflow-y-auto">
           <table className="relative w-full">
@@ -246,6 +294,16 @@ function Records() {
           </div>
         )}
       </div>
+
+      {/* Pagination Info */}
+      {records.length > 0 && (
+        <div className="mt-4 flex justify-between items-center text-sm text-gray-600">
+          <span>Showing {filteredRecords.length} of {records.length} records</span>
+          {!searchTerm && hasMore && (
+            <span className="text-gray-500">Scroll down to load more records</span>
+          )}
+        </div>
+      )}
 
       {/* Modal */}
       <ModalNewRecord
