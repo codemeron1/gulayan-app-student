@@ -25,8 +25,31 @@ function Records() {
     // TODO search from the the backend; in case that all records is not yet loaded
   }
   const handleLoadRecords = async (page = 1, append = false) => {
-    //TODO: load the data from the database
-    //TODO: implement paginated data loading
+    try {
+      if (append) {
+        setIsLoadingMore(true);
+      } else {
+        setIsLoading(true);
+      }
+
+      const limit = 10; // items per page
+      const response = await api.get(`plants?page=${page}&limit=${limit}`);
+      
+      const newRecords = response.data.data || [];
+      
+      setRecords(prev => append ? [...prev, ...newRecords] : newRecords);
+      setHasMore(newRecords.length === limit);
+    } catch (error) {
+      console.error(error);
+      toast.error("Error loading records.");
+      setHasMore(false);
+    } finally {
+      if (append) {
+        setIsLoadingMore(false);
+      } else {
+        setIsLoading(false);
+      }
+    }
   }
   const handleAddRecord = async (formData) => {
     try {
