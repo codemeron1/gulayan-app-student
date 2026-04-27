@@ -181,7 +181,6 @@ function Records() {
       </div>
 
       {/* Records Table */}
-      {/* TODO implement pagination plants table */}
       <div className="bg-white rounded-lg shadow-md border border-gray-100 overflow-hidden">
         <div className="overflow-x-auto max-h-[580px] overflow-y-auto">
           <table className="relative w-full">
@@ -270,9 +269,28 @@ function Records() {
           </div>
         )}
 
+        {/* Pagination Footer */}
+        {!searchTerm && records.length > 0 && (
+          <div className="border-t border-gray-100 px-6 py-4 bg-gray-50 flex items-center justify-between">
+            <div className="text-sm text-gray-600">
+              Showing <span className="font-semibold">{records.length}</span> records
+            </div>
+            <div className="text-sm text-gray-600">
+              {hasMore ? (
+                <span className="text-gray-500 flex items-center gap-2">
+                  <span className="inline-block w-2 h-2 bg-green-500 rounded-full animate-pulse"></span>
+                  Scroll down to load more
+                </span>
+              ) : (
+                <span className="text-gray-400">All records loaded</span>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* End of Records Indicator */}
         {!hasMore && records.length > 0 && !searchTerm && (
-          <div className="text-center py-4 text-gray-400 text-sm border-t border-gray-100">
+          <div className="text-center py-4 text-gray-400 text-sm border-t border-gray-100 bg-gray-50">
             No more records to load
           </div>
         )}
