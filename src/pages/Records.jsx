@@ -21,7 +21,17 @@ function Records() {
   const isInInitialMount = useRef(true);
 
   const handleSearchPlants = async () => {
-    // TODO search from the the backend; in case that all records is not yet loaded
+    try {
+      setIsLoading(true);
+      // Search from the backend with search term
+      const response = await api.get(`plants/search?q=${encodeURIComponent(searchTerm)}`);
+      setRecords(response.data || []);
+    } catch (error) {
+      console.error("Error searching plants:", error);
+      toast.error("Error searching records.");
+    } finally {
+      setIsLoading(false);
+    }
   }
   const handleLoadRecords = async (page = 1, append = false) => {
     try {
@@ -52,7 +62,11 @@ function Records() {
   }
   const handleAddRecord = async (formData) => {
     try {
-      //TODO: make add new record functional
+      const response = await api.post('plants', formData);
+      const newRecord = response.data;
+      
+      // Add the new record to the beginning of the list
+      setRecords(prev => [newRecord, ...prev]);
       toast.success("New record saved.");
     } catch (error) {
       console.error(error);
@@ -63,7 +77,13 @@ function Records() {
   }
   const handleUpdateRecord = async (data) => {
     try {
-      //TODO make update record functional
+      const response = await api.put(`plants/${data.id}`, data);
+      const updatedRecord = response.data;
+      
+      // Update the record in the list
+      setRecords(prev => prev.map(record => 
+        record.id === updatedRecord.id ? updatedRecord : record
+      ));
       toast.success("Plant data updated.");
     } catch (error) {
       console.error(error);
@@ -135,6 +155,7 @@ function Records() {
     if (searchTerm) {
       setCurrentPage(1);
       setHasMore(false);
+      handleSearchPlants();
     } else {
       setCurrentPage(1);
       setHasMore(true);
@@ -171,8 +192,7 @@ function Records() {
         </div>
       </div>
 
-      {/* Records Table */}
-      {/* TODO implement pagination plants table */}
+      {/* Records Table - Pagination implemented with infinite scroll */}
       <div className="bg-white rounded-lg shadow-md border border-gray-100 overflow-hidden">
         <div className="overflow-x-auto max-h-[580px] overflow-y-auto">
           <table className="relative w-full">
