@@ -1,10 +1,14 @@
 import { useEffect, useState } from "react";
 import { FaLeaf, FaUsers, FaBoxOpen, FaChartLine } from "react-icons/fa";
 import axios from "axios";
+import { api } from "../api";
+import { toast } from "sonner";
 
 function Dashboard() {
  
   const [plants, setPlants] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
   const stats = [
     {
       title: "Total Plants",
@@ -22,8 +26,23 @@ function Dashboard() {
 
 
   useEffect(() => {
-    // TODO fetch plants data from server
+    fetchPlants();
   }, []);
+
+  const fetchPlants = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await api.get("/plants");
+      setPlants(response.data.data || response.data);
+    } catch (err) {
+      const message = err.message || "Failed to load plants data";
+      setError(message);
+      toast.error(message);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <div>
@@ -56,51 +75,68 @@ function Dashboard() {
         <h2 className="text-xl font-semibold text-gray-800 mb-4">
           Recent Plants
         </h2>
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-gray-200">
-                <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">
-                  Name
-                </th>
-                <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">
-                  Variety
-                </th>
-                <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">
-                  Estimated Count
-                </th>
-                <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">
-                  Date Planted
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {plants.map((plant) => (
-                <tr
-                  key={`plant-${plant.id}`}
-                  className="border-b border-gray-100 hover:bg-gray-50"
-                >
-                  <td className="py-3 px-4 text-sm text-gray-600">
-                    {plant.name}
-                  </td>
-                  <td className="py-3 px-4 text-sm text-gray-800">
-                    {plant.variety}
-                  </td>
-                  <td className="py-3 px-4 text-sm text-gray-600">
-                    {plant.estimated_count}
-                  </td>
-                  <td className="py-3 px-4 text-sm text-gray-800 font-medium">
-                    {new Date(plant.date_planted).toLocaleDateString("en-US", {
-                      year: "numeric",
-                      month: "long",
-                      day: "numeric",
-                    })}
-                  </td>
+        {loading && (
+          <div className="flex justify-center items-center py-8">
+            <p className="text-gray-500">Loading plants data...</p>
+          </div>
+        )}
+        {error && (
+          <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded mb-4">
+            {error}
+          </div>
+        )}
+        {!loading && plants.length === 0 && !error && (
+          <div className="text-center py-8">
+            <p className="text-gray-500">No plants found.</p>
+          </div>
+        )}
+        {!loading && plants.length > 0 && (
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead>
+                <tr className="border-b border-gray-200">
+                  <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">
+                    Name
+                  </th>
+                  <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">
+                    Variety
+                  </th>
+                  <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">
+                    Estimated Count
+                  </th>
+                  <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">
+                    Date Planted
+                  </th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {plants.map((plant) => (
+                  <tr
+                    key={`plant-${plant.id}`}
+                    className="border-b border-gray-100 hover:bg-gray-50"
+                  >
+                    <td className="py-3 px-4 text-sm text-gray-600">
+                      {plant.name}
+                    </td>
+                    <td className="py-3 px-4 text-sm text-gray-800">
+                      {plant.variety}
+                    </td>
+                    <td className="py-3 px-4 text-sm text-gray-600">
+                      {plant.estimated_count}
+                    </td>
+                    <td className="py-3 px-4 text-sm text-gray-800 font-medium">
+                      {new Date(plant.date_planted).toLocaleDateString("en-US", {
+                        year: "numeric",
+                        month: "long",
+                        day: "numeric",
+                      })}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );
