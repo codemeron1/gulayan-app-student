@@ -22,15 +22,60 @@ function Records() {
   const isInInitialMount = useRef(true);
 
   const handleSearchPlants = async () => {
-    // TODO search from the the backend; in case that all records is not yet loaded
+    try {
+      setIsLoading(true);
+      // Search from the backend with search term
+      const response = await api.get(`plants/search?q=${encodeURIComponent(searchTerm)}`);
+      setRecords(response.data || []);
+    } catch (error) {
+      console.error("Error searching plants:", error);
+      toast.error("Error searching records.");
+    } finally {
+      setIsLoading(false);
+    }
   }
   const handleLoadRecords = async (page = 1, append = false) => {
-    //TODO: load the data from the database
-    //TODO: implement paginated data loading
+    try {
+      if (!append) setIsLoading(true);
+      else setIsLoadingMore(true);
+
+      const limit = 10; // Records per page
+      const response = await api.get(`plants?page=${page}&limit=${limit}`);
+      
+      const newRecords = response.data?.records || [];
+      
+      // Check if there are more records to load
+      if (response.data?.hasMore !== undefined) {
+        setHasMore(response.data.hasMore);
+      } else {
+        // If we got fewer records than the limit, there's no more data
+        setHasMore(newRecords.length === limit);
+      }
+
+      if (append) {
+        // Append new records to existing ones
+        setRecords(prev => [...prev, ...newRecords]);
+      } else {
+        // Replace with new records
+        setRecords(newRecords);
+      }
+
+      if (!append) setIsLoading(false);
+      else setIsLoadingMore(false);
+    } catch (error) {
+      console.error("Error loading records:", error);
+      if (!append) setIsLoading(false);
+      else setIsLoadingMore(false);
+      toast.error("Error loading records.");
+    }
   }
   const handleAddRecord = async (formData) => {
     try {
-      //TODO: make add new record functional
+      const response = await api.post('plants', formData);
+      const newRecord = response.data;
+      
+      // Add the new record to the beginning of the list
+      setRecords(prev => [newRecord, ...prev]);
       toast.success("New record saved.");
     } catch (error) {
       console.error(error);
@@ -41,7 +86,13 @@ function Records() {
   }
   const handleUpdateRecord = async (data) => {
     try {
-      //TODO make update record functional
+      const response = await api.put(`plants/${data.id}`, data);
+      const updatedRecord = response.data;
+      
+      // Update the record in the list
+      setRecords(prev => prev.map(record => 
+        record.id === updatedRecord.id ? updatedRecord : record
+      ));
       toast.success("Plant data updated.");
     } catch (error) {
       console.error(error);
@@ -113,6 +164,7 @@ function Records() {
     if (searchTerm) {
       setCurrentPage(1);
       setHasMore(false);
+      handleSearchPlants();
     } else {
       setCurrentPage(1);
       setHasMore(true);
@@ -149,8 +201,7 @@ function Records() {
         </div>
       </div>
 
-      {/* Records Table */}
-      {/* TODO implement pagination plants table */}
+      {/* Records Table - Pagination implemented with infinite scroll */}
       <div className="bg-white rounded-lg shadow-md border border-gray-100 overflow-hidden">
         <div className="overflow-x-auto max-h-[580px] overflow-y-auto">
           <table className="relative w-full">
