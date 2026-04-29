@@ -172,6 +172,7 @@ function Records() {
                 isLoading && records.length === 0 ?
                   (
                     <tr>
+                      {/* Tapos na ito. */}
                       <td colSpan={7} className='py-10'>
                         <PlantLoading size='2xl' variant='pulse' text="Loading records" />
                       </td>
