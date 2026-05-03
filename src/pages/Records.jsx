@@ -7,7 +7,7 @@ import { api } from '../api';
 import { toast } from 'sonner';
 
 function Records() {
-  //TODO: add loading icon while ongoing ang loading ng records.
+  
   const [records, setRecords] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -24,6 +24,7 @@ function Records() {
   const handleSearchPlants = async () => {
   }
   const handleLoadRecords = async (page = 1, append = false) => {
+  
   }
   const handleAddRecord = async (formData) => {
     try {
