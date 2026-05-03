@@ -24,8 +24,6 @@ function Records() {
   const handleSearchPlants = async () => {
   }
   const handleLoadRecords = async (page = 1, append = false) => {
-    //TODO: load the data from the database
-    //TODO: implement paginated data loading
   }
   const handleAddRecord = async (formData) => {
     try {
