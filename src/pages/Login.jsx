@@ -4,6 +4,7 @@ import { api } from '../api'
 
 function Login() {
   const navigate = useNavigate()
+  const [loading, setLoading] = useState(false)
   const [formData, setFormData] = useState({
     email: '',
     password: '',
@@ -20,8 +21,17 @@ function Login() {
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-    //TODO make the login process functional
-
+    //feat: make the login process functional
+    setLoading(true)
+    try {
+      const res = await api.post('/login', { email: formData.email, password: formData.password })
+      localStorage.setItem('token', res.data.token)
+      navigate('/')
+    } catch (err) {
+      alert(err.message)
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
@@ -83,15 +93,22 @@ function Login() {
               />
             </div>
 
-            {/* Submit Button */}
-            {/* TODO disable and show loading icon while logging in. */}
+            {/* ui: disable and show loading icon while logging in. */}
             <button
               type="submit"
+              disabled={loading}
               className="w-full bg-green-600 text-white py-3 rounded-lg font-semibold 
                             hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 
-                            focus:ring-offset-2 transition duration-200 shadow-md"
+                            focus:ring-offset-2 transition duration-200 shadow-md disabled:opacity-60
+                            disabled:cursor-not-allowed flex items-center justify-center gap-2"
             >
-              Sign In
+              {loading && (
+                <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
+                </svg>
+              )}
+              {loading ? 'Signing in...' : 'Sign In'}
             </button>
           </form>
 
@@ -105,13 +122,13 @@ function Login() {
             </div>
           </div>
 
-          {/* Sign Up Link */}
-          {/* TODO disable sign up link while logging in */}
+          {/* ui: disable sign up link while logging in */}
           <p className="mt-6 text-center text-sm text-gray-600">
             Don't have an account?{' '}
             <button
               onClick={() => navigate('/signup')}
-              className="cursor-pointer text-green-600 hover:text-green-700 font-semibold">
+              disabled={loading}
+              className="cursor-pointer text-green-600 hover:text-green-700 font-semibold disabled:opacity-50 disabled:cursor-not-allowed">
               Sign up for free
             </button>
           </p>
