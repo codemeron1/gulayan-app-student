@@ -16,51 +16,121 @@ function Records() {
   const [isLoading, setIsLoading] = useState(false);
   //pagination states
   const [currentPage, setCurrentPage] = useState(1);
+  const [lastPage, setLastPage] = useState(1);
+  const [totalRecords, setTotalRecords] = useState(0);
   const [hasMore, setHasMore] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const observerTarget = useRef(null);
   const isInInitialMount = useRef(true);
 
-  const handleSearchPlants = async () => {
-    // TODO search from the the backend; in case that all records is not yet loaded
+  const handleSearchPlants = async (query) => {
+    // feat: search from the backend; in case that all records is not yet loaded
+    if (!query.trim()) {
+      setCurrentPage(1);
+      setHasMore(true);
+      handleLoadRecords(1, false);
+      return;
+    }
+    
+    try {
+      setIsLoading(true);
+      const response = await api.get(`/plants/search`, {
+        params: { q: query, per_page: 10 }
+      });
+      const meta = response.data?.meta || {};
+      setRecords(response.data?.data || []);
+      setCurrentPage(meta.current_page || 1);
+      setLastPage(meta.last_page || 1);
+      setTotalRecords(meta.total ?? (response.data?.data?.length || 0));
+      setHasMore((meta.current_page ?? 1) < (meta.last_page ?? 1));
+    } catch (error) {
+      console.error(error);
+      toast.error("Error searching records.");
+      setRecords([]);
+      setHasMore(false);
+      setTotalRecords(0);
+      setLastPage(1);
+    } finally {
+      setIsLoading(false);
+    }
   }
+  
   const handleLoadRecords = async (page = 1, append = false) => {
-    //TODO: load the data from the database
-    //TODO: implement paginated data loading
+    try {
+      if (!append) {
+        setIsLoading(true);
+      } else {
+        setIsLoadingMore(true);
+      }
+      
+      const perPage = 10;
+      const response = await api.get(`/plants`, {
+        params: { page, per_page: perPage }
+      });
+      
+      const newRecords = response.data?.data || [];
+      const meta = response.data?.meta || {};
+      const current = meta.current_page || page;
+      const last = meta.last_page || (newRecords.length === perPage ? page + 1 : page);
+      const total = meta.total ?? (append ? records.length + newRecords.length : newRecords.length);
+      
+      if (append) {
+        setRecords(prev => [...prev, ...newRecords]);
+      } else {
+        setRecords(newRecords);
+      }
+      
+      setCurrentPage(current);
+      setLastPage(last);
+      setTotalRecords(total);
+      setHasMore(current < last);
+    } catch (error) {
+      console.error(error);
+      toast.error("Error loading records.");
+    } finally {
+      setIsLoading(false);
+      setIsLoadingMore(false);
+    }
   }
   const handleAddRecord = async (formData) => {
     try {
-      //TODO: make add new record functional
+      const response = await api.post(`/plants`, formData);
+      setRecords(prev => [response.data?.data || formData, ...prev]);
       toast.success("New record saved.");
     } catch (error) {
       console.error(error);
-      toast.error("Error encountered while saving record.");
+      toast.error(error?.message || "Error encountered while saving record.");
     }
 
     setIsModalOpen(false)
   }
+  
   const handleUpdateRecord = async (data) => {
     try {
-      //TODO make update record functional
+      const response = await api.put(`/plants/${data.id}`, data);
+      setRecords(prev => prev.map(record => 
+        record.id === data.id ? response.data?.data || data : record
+      ));
       toast.success("Plant data updated.");
     } catch (error) {
       console.error(error);
-      toast.error("Error encountered during update.");
+      toast.error(error?.message || "Error encountered during update.");
     } finally {
       setIsEditRecord(false);
     }
   }
+  
   const handleDeleteRecord = async (data) => {
     try {
       const isDelete = confirm("Are you sure you want to delete this record?");
       if (isDelete) {
-        await api.delete(`plants/${data.id}`, data);
+        await api.delete(`/plants/${data.id}`);
         setRecords(prev => prev?.filter( val => data.id !== val.id))
         toast.success("Plant data deleted.");
       }
     } catch (error) {
       console.error(error)
-      toast.error("Error encountered while deleting record.");
+      toast.error(error?.message || "Error encountered while deleting record.");
     }
   }
   const filteredRecords = records.filter(record =>
@@ -142,7 +212,10 @@ function Records() {
             type="text"
             placeholder="Search records..."
             value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            onChange={(e) => {
+              setSearchTerm(e.target.value);
+              handleSearchPlants(e.target.value); // feat: search from the backend
+            }}
             className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 
               focus:ring-green-500 focus:border-transparent outline-none"
           />
@@ -150,7 +223,6 @@ function Records() {
       </div>
 
       {/* Records Table */}
-      {/* TODO implement pagination plants table */}
       <div className="bg-white rounded-lg shadow-md border border-gray-100 overflow-hidden">
         <div className="overflow-x-auto max-h-[580px] overflow-y-auto">
           <table className="relative w-full">
@@ -172,7 +244,7 @@ function Records() {
                 isLoading && records.length === 0 ?
                   (
                     <tr>
-                      <td colSpan={7} className='py-10'>
+                      <td colSpan={8} className='py-10'>
                         <PlantLoading size='2xl' variant='pulse' text="Loading records" />
                       </td>
                     </tr>
@@ -215,7 +287,7 @@ function Records() {
                           </tr>
                         )
                       }
-                      {/* intersection observer target */}
+                      {/* intersection observer target for pagination */}
                       {
                         !searchTerm && hasMore && !isLoadingMore && (
                           <tr ref={observerTarget}>
@@ -239,10 +311,35 @@ function Records() {
           </div>
         )}
 
+        {/* Pagination Info */}
+        {!searchTerm && records.length > 0 && (
+          <div className="px-6 py-4 bg-gray-50 border-t border-gray-100 flex flex-col md:flex-row justify-between items-center gap-3">
+            <span className="text-sm text-gray-600">
+              Showing <span className="font-semibold">{records.length}</span> of <span className="font-semibold">{totalRecords}</span> records
+            </span>
+            <div className="flex gap-2">
+              <button
+                disabled={currentPage === 1 || isLoading}
+                onClick={() => handleLoadRecords(Math.max(1, currentPage - 1), false)}
+                className="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 bg-white hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Previous
+              </button>
+              <button
+                disabled={!hasMore || isLoading}
+                onClick={() => handleLoadRecords(currentPage + 1, false)}
+                className="px-4 py-2 rounded-lg border border-green-600 text-white bg-green-600 hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* End of Records Indicator */}
         {!hasMore && records.length > 0 && !searchTerm && (
           <div className="text-center py-4 text-gray-400 text-sm border-t border-gray-100">
-            No more records to load
+            You've reached the end
           </div>
         )}
       </div>
