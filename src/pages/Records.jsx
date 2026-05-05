@@ -25,8 +25,40 @@ function Records() {
     // TODO search from the the backend; in case that all records is not yet loaded
   }
   const handleLoadRecords = async (page = 1, append = false) => {
-    //TODO: load the data from the database
-    //TODO: implement paginated data loading
+    try {
+      // Set loading state appropriately
+      if (append) {
+        setIsLoadingMore(true);
+      } else {
+        setIsLoading(true);
+      }
+
+      // Fetch paginated data from the API
+      const response = await api.get('/plants', {
+        params: {
+          page,
+          limit: 10, // items per page
+        }
+      });
+
+      const { data: newRecords, pagination } = response.data;
+
+      // Update records: append if loading more, replace if initial load
+      setRecords(prevRecords => 
+        append ? [...prevRecords, ...newRecords] : newRecords
+      );
+
+      // Update pagination state based on response
+      setHasMore(pagination?.has_more ?? false);
+      setCurrentPage(page);
+    } catch (error) {
+      console.error('Error loading records:', error);
+      toast.error('Failed to load records');
+    } finally {
+      // Clear loading states
+      setIsLoading(false);
+      setIsLoadingMore(false);
+    }
   }
   const handleAddRecord = async (formData) => {
     try {
@@ -239,12 +271,43 @@ function Records() {
           </div>
         )}
 
-        {/* End of Records Indicator */}
-        {!hasMore && records.length > 0 && !searchTerm && (
-          <div className="text-center py-4 text-gray-400 text-sm border-t border-gray-100">
-            No more records to load
+        {/* Pagination Footer */}
+        <div className="bg-gray-50 border-t border-gray-100 px-6 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          {/* Records Count Information */}
+          <div className="text-sm text-gray-600">
+            {records.length > 0 ? (
+              <>
+                Showing <span className="font-semibold text-gray-800">{records.length}</span> record{records.length !== 1 ? 's' : ''}
+                {!searchTerm && hasMore && (
+                  <span> • More available</span>
+                )}
+              </>
+            ) : (
+              <span>No records available</span>
+            )}
           </div>
-        )}
+
+          {/* Pagination Controls */}
+          <div className="flex gap-2">
+            {/* Manual Load More Button */}
+            {!searchTerm && hasMore && !isLoadingMore && (
+              <button
+                onClick={() => loadMore()}
+                className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 
+                  transition duration-200 text-sm font-medium cursor-pointer"
+              >
+                Load More
+              </button>
+            )}
+
+            {/* End of Records Message */}
+            {!hasMore && records.length > 0 && !searchTerm && (
+              <div className="text-sm text-gray-500 py-2">
+                All records loaded
+              </div>
+            )}
+          </div>
+        </div>
       </div>
 
       {/* Modal */}
