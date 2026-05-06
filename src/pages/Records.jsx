@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
-import { FaSearch, FaPlus, FaEdit, FaTrash } from 'react-icons/fa';
+import { useState, useEffect } from 'react';
+import { FaSearch, FaPlus, FaEdit, FaTrash, FaChevronLeft, FaChevronRight } from 'react-icons/fa';
 import ModalNewRecord from './records/ModalNewRecord';
 import ModalEditRecord from './records/ModalEditRecord';
 import PlantLoading from '../components/PlantLoading';
@@ -16,17 +16,33 @@ function Records() {
   const [isLoading, setIsLoading] = useState(false);
   //pagination states
   const [currentPage, setCurrentPage] = useState(1);
-  const [hasMore, setHasMore] = useState(true);
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
-  const observerTarget = useRef(null);
-  const isInInitialMount = useRef(true);
+  const [totalPages, setTotalPages] = useState(1);
+  const [perPage, setPerPage] = useState(10);
+  const [total, setTotal] = useState(0);
 
   const handleSearchPlants = async () => {
     // TODO search from the the backend; in case that all records is not yet loaded
   }
-  const handleLoadRecords = async (page = 1, append = false) => {
-    //TODO: load the data from the database
-    //TODO: implement paginated data loading
+  const handleLoadRecords = async (page = 1) => {
+    try {
+      setIsLoading(true);
+      const response = await api.get('plants', {
+        params: {
+          page,
+          per_page: perPage
+        }
+      });
+      
+      setRecords(response.data.data || []);
+      setCurrentPage(response.data.current_page || 1);
+      setTotalPages(response.data.last_page || 1);
+      setTotal(response.data.total || 0);
+    } catch (error) {
+      console.error('Error loading records:', error);
+      toast.error('Error loading records');
+    } finally {
+      setIsLoading(false);
+    }
   }
   const handleAddRecord = async (formData) => {
     try {
@@ -68,57 +84,19 @@ function Records() {
     record.variety?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     record.seedling_source?.toLowerCase().includes(searchTerm.toLowerCase())
   );
-  const loadMore = useCallback(() => {
-    if (!isLoadingMore && hasMore && !searchTerm) {
-      const nextPage = currentPage + 1;
-      setCurrentPage(nextPage);
-      handleLoadRecords(nextPage, true);
-    }
-  }, [isLoadingMore, hasMore, currentPage, searchTerm]);
 
   // initial record loading
   useEffect(() => {
-    handleLoadRecords(1, false);
+    handleLoadRecords(1);
   }, []);
-  // intersection observer for infine scroll
+  
+  // handle page changes
   useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0].isIntersecting) {
-          loadMore();
-        }
-      }, { threshold: 0.1 }
-    );
-
-    const currentTarget = observerTarget.current;
-
-    if (currentTarget) {
-      observer.observe(currentTarget);
-    } else {
-      console.log("No target to observer.");
+    if (currentPage > 1) {
+      handleLoadRecords(currentPage);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
-
-    return () => {
-      if (currentTarget) {
-        observer.unobserve(currentTarget);
-      }
-    }
-  }, [loadMore]);
-  // reset pagination when searching
-  useEffect(() => {
-    if (isInInitialMount.current) {
-      isInInitialMount.current = false;
-      return;
-    }
-    if (searchTerm) {
-      setCurrentPage(1);
-      setHasMore(false);
-    } else {
-      setCurrentPage(1);
-      setHasMore(true);
-      handleLoadRecords(1, false);
-    }
-  }, [searchTerm]);
+  }, [currentPage]);
 
   return (
     <div>
@@ -150,7 +128,6 @@ function Records() {
       </div>
 
       {/* Records Table */}
-      {/* TODO implement pagination plants table */}
       <div className="bg-white rounded-lg shadow-md border border-gray-100 overflow-hidden">
         <div className="overflow-x-auto max-h-[580px] overflow-y-auto">
           <table className="relative w-full">
@@ -172,7 +149,7 @@ function Records() {
                 isLoading && records.length === 0 ?
                   (
                     <tr>
-                      <td colSpan={7} className='py-10'>
+                      <td colSpan={8} className='py-10'>
                         <PlantLoading size='2xl' variant='pulse' text="Loading records" />
                       </td>
                     </tr>
@@ -204,28 +181,6 @@ function Records() {
                           </td>
                         </tr>
                       ))}
-
-                      {/* loading more indicator */}
-                      {
-                        isLoadingMore && (
-                          <tr>
-                            <td colSpan={8} className='py-6'>
-                              <PlantLoading size='lg' variant='pulse' text="Loading more records..." />
-                            </td>
-                          </tr>
-                        )
-                      }
-                      {/* intersection observer target */}
-                      {
-                        !searchTerm && hasMore && !isLoadingMore && (
-                          <tr ref={observerTarget}>
-                            <td colSpan={8} className='py-4 text-center text-gray-400 text-sm'>
-                              Scroll for more...
-                            </td>
-                          </tr>
-                        )
-                      }
-
                     </>
                   )
               }
@@ -239,10 +194,54 @@ function Records() {
           </div>
         )}
 
-        {/* End of Records Indicator */}
-        {!hasMore && records.length > 0 && !searchTerm && (
-          <div className="text-center py-4 text-gray-400 text-sm border-t border-gray-100">
-            No more records to load
+        {/* Pagination Controls */}
+        {!searchTerm && records.length > 0 && (
+          <div className="border-t border-gray-100 px-6 py-4 flex items-center justify-between bg-gray-50">
+            <div className="text-sm text-gray-600">
+              Showing <span className="font-semibold">{(currentPage - 1) * perPage + 1}</span> to{' '}
+              <span className="font-semibold">
+                {Math.min(currentPage * perPage, total)}
+              </span>{' '}
+              of <span className="font-semibold">{total}</span> records
+            </div>
+            
+            <div className="flex gap-2 items-center">
+              <button
+                onClick={() => setCurrentPage(Math.max(1, currentPage - 1))}
+                disabled={currentPage === 1}
+                className="flex items-center gap-1 px-3 py-2 text-sm rounded-lg border border-gray-300 
+                  text-gray-700 hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed transition"
+              >
+                <FaChevronLeft size={12} />
+                Previous
+              </button>
+
+              <div className="flex gap-1">
+                {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
+                  <button
+                    key={page}
+                    onClick={() => setCurrentPage(page)}
+                    className={`px-3 py-2 text-sm rounded-lg transition ${
+                      currentPage === page
+                        ? 'bg-green-600 text-white'
+                        : 'border border-gray-300 text-gray-700 hover:bg-gray-100'
+                    }`}
+                  >
+                    {page}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                onClick={() => setCurrentPage(Math.min(totalPages, currentPage + 1))}
+                disabled={currentPage === totalPages}
+                className="flex items-center gap-1 px-3 py-2 text-sm rounded-lg border border-gray-300 
+                  text-gray-700 hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed transition"
+              >
+                Next
+                <FaChevronRight size={12} />
+              </button>
+            </div>
           </div>
         )}
       </div>
