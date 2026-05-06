@@ -1,5 +1,5 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
-import { FaSearch, FaPlus, FaEdit, FaTrash } from 'react-icons/fa';
+import { useState, useEffect, useRef, Fragment } from 'react';
+import { FaSearch, FaPlus, FaEdit, FaTrash, FaChevronLeft, FaChevronRight } from 'react-icons/fa';
 import ModalNewRecord from './records/ModalNewRecord';
 import ModalEditRecord from './records/ModalEditRecord';
 import PlantLoading from '../components/PlantLoading';
@@ -7,7 +7,6 @@ import { api } from '../api';
 import { toast } from 'sonner';
 
 function Records() {
-  //TODO: add loading icon while ongoing ang loading ng records.
   const [records, setRecords] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -17,20 +16,51 @@ function Records() {
   //pagination states
   const [currentPage, setCurrentPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
-  const observerTarget = useRef(null);
+  // search pagination states
+  const [searchPage, setSearchPage] = useState(1);
+  const [hasMoreSearch, setHasMoreSearch] = useState(true);
   const isInInitialMount = useRef(true);
 
-  const handleSearchPlants = async () => {
-    // TODO search from the the backend; in case that all records is not yet loaded
+  const handleSearchPlants = async (page = 1) => {
+    try {
+      setIsLoading(true);
+      const response = await api.get(`plants/search?q=${searchTerm}&page=${page}`);
+      const newRecords = response.data.data;
+      
+      // Replace records completely for proper pagination
+      setRecords(newRecords);
+      
+      // Check if there are more results available (assuming page limit of 10)
+      setHasMoreSearch(newRecords.length === 10);
+    } catch (error) {
+      console.error(error);
+      toast.error("Error searching records.");
+    } finally {
+      setIsLoading(false);
+    }
   }
-  const handleLoadRecords = async (page = 1, append = false) => {
-    //TODO: load the data from the database
-    //TODO: implement paginated data loading
+
+  const handleLoadRecords = async (page = 1) => {
+    try {
+      setIsLoading(true);
+      
+      const response = await api.get(`plants?page=${page}`);
+      const newRecords = response.data.data;
+      
+      setRecords(newRecords);
+      // Check if we got a full page of records (10 items = full page, so there might be more)
+      // If we get less than 10, we're on the last page
+      setHasMore(newRecords.length >= 10); 
+    } catch (error) {
+      toast.error("Error loading records.");
+    } finally {
+      setIsLoading(false);
+    }
   }
   const handleAddRecord = async (formData) => {
     try {
-      //TODO: make add new record functional
+      const response = await api.post('plants', formData);
+      setRecords(prev => [response.data.data, ...prev]);
       toast.success("New record saved.");
     } catch (error) {
       console.error(error);
@@ -41,7 +71,10 @@ function Records() {
   }
   const handleUpdateRecord = async (data) => {
     try {
-      //TODO make update record functional
+      const response = await api.put(`plants/${data.id}`, data);
+      setRecords(prev => prev.map(record => 
+        record.id === data.id ? response.data.data : record
+      ));
       toast.success("Plant data updated.");
     } catch (error) {
       console.error(error);
@@ -53,57 +86,39 @@ function Records() {
   const handleDeleteRecord = async (data) => {
     try {
       const isDelete = confirm("Are you sure you want to delete this record?");
-      if (isDelete) {
-        await api.delete(`plants/${data.id}`, data);
-        setRecords(prev => prev?.filter( val => data.id !== val.id))
-        toast.success("Plant data deleted.");
+      if (!isDelete) return;
+
+      // Store the original records in case we need to restore them
+      const originalRecords = records;
+      const wasLastItemOnPage = records.length === 1;
+
+      // Optimistically remove the record from the UI
+      setRecords(prev => prev.filter(record => record.id !== data.id));
+
+      // Make the API call
+      await api.delete(`plants/${data.id}`);
+      toast.success("Plant data deleted.");
+
+      // Handle pagination after successful deletion
+      if (wasLastItemOnPage && currentPage > 1) {
+        // If this was the last item on this page and we're not on page 1, go back
+        setCurrentPage(prev => prev - 1);
       }
     } catch (error) {
-      console.error(error)
+      console.error(error);
+      // Restore the original records if deletion failed
+      setRecords(originalRecords);
       toast.error("Error encountered while deleting record.");
     }
   }
-  const filteredRecords = records.filter(record =>
-    record.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    record.variety?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    record.seedling_source?.toLowerCase().includes(searchTerm.toLowerCase())
-  );
-  const loadMore = useCallback(() => {
-    if (!isLoadingMore && hasMore && !searchTerm) {
-      const nextPage = currentPage + 1;
-      setCurrentPage(nextPage);
-      handleLoadRecords(nextPage, true);
-    }
-  }, [isLoadingMore, hasMore, currentPage, searchTerm]);
 
-  // initial record loading
+  // Load records whenever the page changes, provided we aren't searching
   useEffect(() => {
-    handleLoadRecords(1, false);
-  }, []);
-  // intersection observer for infine scroll
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0].isIntersecting) {
-          loadMore();
-        }
-      }, { threshold: 0.1 }
-    );
-
-    const currentTarget = observerTarget.current;
-
-    if (currentTarget) {
-      observer.observe(currentTarget);
-    } else {
-      console.log("No target to observer.");
+    if (!searchTerm) {
+      handleLoadRecords(currentPage);
     }
+  }, [currentPage, searchTerm]);
 
-    return () => {
-      if (currentTarget) {
-        observer.unobserve(currentTarget);
-      }
-    }
-  }, [loadMore]);
   // reset pagination when searching
   useEffect(() => {
     if (isInInitialMount.current) {
@@ -111,12 +126,13 @@ function Records() {
       return;
     }
     if (searchTerm) {
-      setCurrentPage(1);
-      setHasMore(false);
+      setSearchPage(1);
+      setHasMoreSearch(true);
+      handleSearchPlants(1);
     } else {
       setCurrentPage(1);
       setHasMore(true);
-      handleLoadRecords(1, false);
+      handleLoadRecords(1);
     }
   }, [searchTerm]);
 
@@ -150,9 +166,8 @@ function Records() {
       </div>
 
       {/* Records Table */}
-      {/* TODO implement pagination plants table */}
       <div className="bg-white rounded-lg shadow-md border border-gray-100 overflow-hidden">
-        <div className="overflow-x-auto max-h-[580px] overflow-y-auto">
+        <div className="overflow-x-auto">
           <table className="relative w-full">
             <thead className="bg-green-50 sticky top-0 z-10">
               <tr>
@@ -168,17 +183,16 @@ function Records() {
             </thead>
             <tbody>
 
-              {
-                isLoading && records.length === 0 ?
+              {isLoading && records.length === 0 ?
                   (
                     <tr>
-                      <td colSpan={7} className='py-10'>
+                      <td colSpan={8} className='py-10'>
                         <PlantLoading size='2xl' variant='pulse' text="Loading records" />
                       </td>
                     </tr>
                   ) : (
-                    <>
-                      {filteredRecords.map((record) => (
+                    <Fragment>
+                      {records.map((record) => (
                         <tr key={record.id} className="border-b border-gray-100 hover:bg-gray-50">
                           <td className="py-4 px-6 text-sm text-gray-800 font-medium">{record.name}</td>
                           <td className="py-4 px-6 text-sm text-gray-600">{record?.variety || "-"}</td>
@@ -204,45 +218,76 @@ function Records() {
                           </td>
                         </tr>
                       ))}
-
-                      {/* loading more indicator */}
-                      {
-                        isLoadingMore && (
-                          <tr>
-                            <td colSpan={8} className='py-6'>
-                              <PlantLoading size='lg' variant='pulse' text="Loading more records..." />
-                            </td>
-                          </tr>
-                        )
-                      }
-                      {/* intersection observer target */}
-                      {
-                        !searchTerm && hasMore && !isLoadingMore && (
-                          <tr ref={observerTarget}>
-                            <td colSpan={8} className='py-4 text-center text-gray-400 text-sm'>
-                              Scroll for more...
-                            </td>
-                          </tr>
-                        )
-                      }
-
-                    </>
+                    </Fragment>
                   )
               }
             </tbody>
           </table>
         </div>
 
-        {searchTerm && filteredRecords.length === 0 && (
+        {!isLoading && records.length === 0 && (
           <div className="text-center py-8 text-gray-500">
-            No records found matching your search.
+            {searchTerm ? "No records found matching your search." : "No records available."}
           </div>
         )}
 
-        {/* End of Records Indicator */}
-        {!hasMore && records.length > 0 && !searchTerm && (
-          <div className="text-center py-4 text-gray-400 text-sm border-t border-gray-100">
-            No more records to load
+        {/* Pagination Controls */}
+        {!searchTerm && (
+          <div className="bg-gray-50 px-6 py-4 flex items-center justify-between border-t border-gray-100">
+            <div className="text-sm text-gray-600">
+              Page <span className="font-semibold text-green-700">{currentPage}</span> • 
+              Showing {records.length} plant{records.length !== 1 ? 's' : ''}
+            </div>
+            <div className="flex gap-2">
+              <button
+                disabled={currentPage === 1 || isLoading}
+                onClick={() => setCurrentPage(prev => prev - 1)}
+                className="p-2 rounded border border-gray-300 bg-white hover:bg-gray-50 disabled:opacity-50 cursor-pointer"
+              >
+                <FaChevronLeft className="text-gray-600" />
+              </button>
+              <button
+                disabled={!hasMore || isLoading}
+                onClick={() => setCurrentPage(prev => prev + 1)}
+                className="p-2 rounded border border-gray-300 bg-white hover:bg-gray-50 disabled:opacity-50 cursor-pointer"
+              >
+                <FaChevronRight className="text-gray-600" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Search Results Pagination Controls */}
+        {searchTerm && (
+          <div className="bg-gray-50 px-6 py-4 flex items-center justify-between border-t border-gray-100">
+            <div className="text-sm text-gray-600">
+              Page <span className="font-semibold text-green-700">{searchPage}</span> • 
+              Found {records.length} result{records.length !== 1 ? 's' : ''}
+            </div>
+            <div className="flex gap-2">
+              <button
+                disabled={searchPage === 1 || isLoading}
+                onClick={() => {
+                  const prevPage = searchPage - 1;
+                  setSearchPage(prevPage);
+                  handleSearchPlants(prevPage);
+                }}
+                className="p-2 rounded border border-gray-300 bg-white hover:bg-gray-50 disabled:opacity-50 cursor-pointer"
+              >
+                <FaChevronLeft className="text-gray-600" />
+              </button>
+              <button
+                disabled={!hasMoreSearch || isLoading}
+                onClick={() => {
+                  const nextPage = searchPage + 1;
+                  setSearchPage(nextPage);
+                  handleSearchPlants(nextPage);
+                }}
+                className="p-2 rounded border border-gray-300 bg-white hover:bg-gray-50 disabled:opacity-50 cursor-pointer"
+              >
+                <FaChevronRight className="text-gray-600" />
+              </button>
+            </div>
           </div>
         )}
       </div>
