@@ -38,5 +38,19 @@
     "jsdom": "^29.0.2",
     "vite": "^8.0.4",
     "vitest": "^4.1.5"
+  },
+  "name": "gulayan-backend",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.18.2"
   }
 }
+
+ 
+
