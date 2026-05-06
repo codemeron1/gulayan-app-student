@@ -30,23 +30,29 @@ function Records() {
   }
   const handleAddRecord = async (formData) => {
     try {
-      //TODO: make add new record functional
+      setIsLoading(true);
+      const response = await api.post('/plants', formData);
+      setRecords(prev => [response.data, ...prev]);
       toast.success("New record saved.");
     } catch (error) {
       console.error(error);
-      toast.error("Error encountered while saving record.");
+      toast.error(error.response?.data?.message || "Error encountered while saving record.");
+    } finally {
+      setIsLoading(false);
+      setIsModalOpen(false);
     }
-
-    setIsModalOpen(false)
   }
   const handleUpdateRecord = async (data) => {
     try {
-      //TODO make update record functional
+      setIsLoading(true);
+      const response = await api.put(`/plants/${data.id}`, data);
+      setRecords(prev => prev.map(record => record.id === data.id ? response.data : record));
       toast.success("Plant data updated.");
     } catch (error) {
       console.error(error);
-      toast.error("Error encountered during update.");
+      toast.error(error.response?.data?.message || "Error encountered during update.");
     } finally {
+      setIsLoading(false);
       setIsEditRecord(false);
     }
   }
@@ -172,7 +178,7 @@ function Records() {
                 isLoading && records.length === 0 ?
                   (
                     <tr>
-                      <td colSpan={7} className='py-10'>
+                      <td colSpan={8} className='py-10'>
                         <PlantLoading size='2xl' variant='pulse' text="Loading records" />
                       </td>
                     </tr>
