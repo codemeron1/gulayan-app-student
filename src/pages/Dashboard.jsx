@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { FaLeaf, FaUsers, FaBoxOpen, FaChartLine } from "react-icons/fa";
-import axios from "axios";
+import { fetchPlants } from "../api";
 
 function Dashboard() {
  
@@ -20,9 +20,21 @@ function Dashboard() {
     }
   ];
 
-
+ //feat: fetch plants data from server
   useEffect(() => {
-    // TODO fetch plants data from server
+    const loadPlants = async () => {
+      try {
+        const plantsData = await fetchPlants();
+        // API returns paginated response: { data: { data: [...plants] } }
+        const plantsArray = plantsData?.data?.data ?? plantsData?.data ?? plantsData ?? [];
+        setPlants(Array.isArray(plantsArray) ? plantsArray : []);
+      }  catch (error) {
+        console.error("Error fetching plants:", error);
+        // You might want to show a toast notification here
+      }
+    };
+
+    loadPlants();
   }, []);
 
   return (
@@ -67,7 +79,7 @@ function Dashboard() {
                   Variety
                 </th>
                 <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">
-                  Estimated Count
+                  Seedling Count
                 </th>
                 <th className="text-left py-3 px-4 text-sm font-semibold text-gray-700">
                   Date Planted
@@ -87,7 +99,7 @@ function Dashboard() {
                     {plant.variety}
                   </td>
                   <td className="py-3 px-4 text-sm text-gray-600">
-                    {plant.estimated_count}
+                    {plant.seedling_count}
                   </td>
                   <td className="py-3 px-4 text-sm text-gray-800 font-medium">
                     {new Date(plant.date_planted).toLocaleDateString("en-US", {
