@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { FaLeaf, FaUsers, FaBoxOpen, FaChartLine } from "react-icons/fa";
-import axios from "axios";
+import { api } from "../api";
 
 function Dashboard() {
- 
+
   const [plants, setPlants] = useState([]);
   const stats = [
     {
@@ -20,10 +20,18 @@ function Dashboard() {
     }
   ];
 
+useEffect(() => {
+  const fetchPlants = async () => {
+    try {
+      const response = await api.get('plants')
+      setPlants(response.data.data || response.data)
+    } catch (error) {
+      console.error('Failed to fetch plants:', error)
+    }
+  }
 
-  useEffect(() => {
-    // TODO fetch plants data from server
-  }, []);
+  fetchPlants()
+}, [])
 
   return (
     <div>
