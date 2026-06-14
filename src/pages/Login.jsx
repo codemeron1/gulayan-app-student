@@ -9,8 +9,11 @@ function Login() {
     password: '',
     rememberMe: false
   })
+  //na-update na ito
 
   const handleChange = (e) => {
+    //conflict update sample 2
+    //update by programmer 2
     const { name, value, type, checked } = e.target
     setFormData(prev => ({
       ...prev,
@@ -21,7 +24,7 @@ function Login() {
   const handleSubmit = async (e) => {
     e.preventDefault()
     //TODO make the login process functional
-
+    // login update from programmer 1
   }
 
   return (
