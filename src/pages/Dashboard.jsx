@@ -1,20 +1,25 @@
 import { useEffect, useState } from "react";
 import { FaLeaf, FaUsers, FaBoxOpen, FaChartLine } from "react-icons/fa";
-import axios from "axios";
+import { api } from '../api';
+import { toast } from 'sonner';
 
 function Dashboard() {
  
   const [plants, setPlants] = useState([]);
+  const [totalPlants, setTotalPlants] = useState(0);
+  const [totalCount, setTotalCount] = useState(0);
+  const [isLoading, setIsLoading] = useState(true);
+
   const stats = [
     {
       title: "Total Plants",
-      value: "156",
+      value: totalPlants,
       icon: FaLeaf,
       color: "bg-green-100 text-green-600",
     },
     {
       title: "Estimated Counts",
-      value: "1,234",
+      value: totalCount.toLocaleString(),
       icon: FaUsers,
       color: "bg-blue-100 text-blue-600",
     }
@@ -22,7 +27,34 @@ function Dashboard() {
 
 
   useEffect(() => {
-    // TODO fetch plants data from server
+    const fetchPlantsData = async () => {
+      try {
+        setIsLoading(true);
+        const response = await api.get('/plants', {
+          params: {
+            page: 1,
+            per_page: 10
+          }
+        });
+        
+        const plantsData = response.data?.data || [];
+        setPlants(plantsData.slice(0, 5)); // Show only first 5 recent plants
+        setTotalPlants(plantsData.length);
+        
+        // Calculate total estimated count
+        const totalEstimated = plantsData.reduce((sum, plant) => {
+          return sum + (parseInt(plant.seedling_count) || 0);
+        }, 0);
+        setTotalCount(totalEstimated);
+      } catch (error) {
+        console.error('Error fetching plants:', error);
+        toast.error('Failed to load dashboard data.');
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    fetchPlantsData();
   }, []);
 
   return (
