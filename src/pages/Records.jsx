@@ -7,7 +7,6 @@ import { api } from '../api';
 import { toast } from 'sonner';
 
 function Records() {
-  //TODO: add loading icon while ongoing ang loading ng records.
   const [records, setRecords] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -21,31 +20,94 @@ function Records() {
   const observerTarget = useRef(null);
   const isInInitialMount = useRef(true);
 
-  const handleSearchPlants = async () => {
-    // TODO search from the the backend; in case that all records is not yet loaded
+  const handleSearchPlants = async (query) => {
+    try {
+      setIsLoading(true);
+      
+      if (query.trim()) {
+        // Search from backend when query is not empty
+        const response = await api.get(`plants/search?q=${encodeURIComponent(query)}`);
+        setRecords(response.data || []);
+      } else {
+        // Load initial records when search is cleared
+        await handleLoadRecords(1, false);
+      }
+    } catch (error) {
+      console.error('Error searching plants:', error);
+      toast.error('Error searching records');
+    } finally {
+      setIsLoading(false);
+    }
   }
   const handleLoadRecords = async (page = 1, append = false) => {
-    //TODO: load the data from the database
-    //TODO: implement paginated data loading
+    try {
+      // Set loading state based on whether we're appending or initial load
+      if (!append) {
+        setIsLoading(true);
+      } else {
+        setIsLoadingMore(true);
+      }
+
+      // Fetch paginated data from the database
+      const response = await api.get(`plants?page=${page}&limit=10`);
+      
+      // Handle response - could be array or object with data property
+      const newRecords = Array.isArray(response.data) ? response.data : response.data?.records || [];
+
+      // Update records state
+      if (append) {
+        setRecords(prev => [...prev, ...newRecords]);
+      } else {
+        setRecords(newRecords);
+      }
+
+      // Check if there are more records to load based on the number of records returned
+      // If less than limit, we've reached the end
+      const pageLimit = 10;
+      setHasMore(newRecords.length >= pageLimit);
+    } catch (error) {
+      console.error('Error loading records:', error);
+      toast.error('Error loading records');
+      setHasMore(false);
+    } finally {
+      // Clear loading states
+      if (!append) {
+        setIsLoading(false);
+      } else {
+        setIsLoadingMore(false);
+      }
+    }
   }
   const handleAddRecord = async (formData) => {
     try {
-      //TODO: make add new record functional
+      // Make API call to add new record
+      const response = await api.post('plants', formData);
+      
+      // Add new record to the state
+      setRecords(prev => [response.data, ...prev]);
+      
       toast.success("New record saved.");
     } catch (error) {
       console.error(error);
-      toast.error("Error encountered while saving record.");
+      toast.error(error?.message || "Error encountered while saving record.");
+    } finally {
+      setIsModalOpen(false);
     }
-
-    setIsModalOpen(false)
   }
   const handleUpdateRecord = async (data) => {
     try {
-      //TODO make update record functional
+      // Make API call to update record
+      const response = await api.put(`plants/${data.id}`, data);
+      
+      // Update record in state
+      setRecords(prev => prev.map(record => 
+        record.id === data.id ? response.data : record
+      ));
+      
       toast.success("Plant data updated.");
     } catch (error) {
       console.error(error);
-      toast.error("Error encountered during update.");
+      toast.error(error?.message || "Error encountered during update.");
     } finally {
       setIsEditRecord(false);
     }
@@ -54,20 +116,19 @@ function Records() {
     try {
       const isDelete = confirm("Are you sure you want to delete this record?");
       if (isDelete) {
-        await api.delete(`plants/${data.id}`, data);
-        setRecords(prev => prev?.filter( val => data.id !== val.id))
+        await api.delete(`plants/${data.id}`);
+        
+        // Remove the deleted record from the records list
+        setRecords(prev => prev.filter(record => record.id !== data.id));
+        
         toast.success("Plant data deleted.");
       }
     } catch (error) {
-      console.error(error)
-      toast.error("Error encountered while deleting record.");
+      console.error(error);
+      toast.error(error?.message || "Error encountered while deleting record.");
     }
   }
-  const filteredRecords = records.filter(record =>
-    record.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    record.variety?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    record.seedling_source?.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filteredRecords = records;
   const loadMore = useCallback(() => {
     if (!isLoadingMore && hasMore && !searchTerm) {
       const nextPage = currentPage + 1;
@@ -113,6 +174,8 @@ function Records() {
     if (searchTerm) {
       setCurrentPage(1);
       setHasMore(false);
+      // Search from backend when search term is entered
+      handleSearchPlants(searchTerm);
     } else {
       setCurrentPage(1);
       setHasMore(true);
@@ -243,6 +306,46 @@ function Records() {
         {!hasMore && records.length > 0 && !searchTerm && (
           <div className="text-center py-4 text-gray-400 text-sm border-t border-gray-100">
             No more records to load
+          </div>
+        )}
+
+        {/* Pagination Controls */}
+        {records.length > 0 && !searchTerm && (
+          <div className="flex items-center justify-between px-6 py-4 border-t border-gray-100 bg-gray-50">
+            <div className="text-sm text-gray-600">
+              Page <span className="font-semibold">{currentPage}</span>
+              {hasMore && <span> (more pages available)</span>}
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={() => {
+                  if (currentPage > 1) {
+                    const prevPage = currentPage - 1;
+                    setCurrentPage(prevPage);
+                    handleLoadRecords(prevPage, false);
+                  }
+                }}
+                disabled={currentPage === 1}
+                className="px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 
+                  bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition"
+              >
+                Previous
+              </button>
+              <button
+                onClick={() => {
+                  if (hasMore) {
+                    const nextPage = currentPage + 1;
+                    setCurrentPage(nextPage);
+                    handleLoadRecords(nextPage, false);
+                  }
+                }}
+                disabled={!hasMore || isLoading}
+                className="px-4 py-2 border border-gray-300 rounded-lg text-sm font-medium text-gray-700 
+                  bg-white hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition"
+              >
+                Next
+              </button>
+            </div>
           </div>
         )}
       </div>
