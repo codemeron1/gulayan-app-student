@@ -1,29 +1,79 @@
 import { useEffect, useState } from "react";
 import { FaLeaf, FaUsers, FaBoxOpen, FaChartLine } from "react-icons/fa";
-import axios from "axios";
+import { api } from "../api";
+import { toast } from "sonner";
+import PlantLoading from "../components/PlantLoading";
 
 function Dashboard() {
  
   const [plants, setPlants] = useState([]);
-  const stats = [
+  const [isLoading, setIsLoading] = useState(false);
+  const [stats, setStats] = useState([
     {
       title: "Total Plants",
-      value: "156",
+      value: "0",
       icon: FaLeaf,
       color: "bg-green-100 text-green-600",
     },
     {
       title: "Estimated Counts",
-      value: "1,234",
+      value: "0",
       icon: FaUsers,
       color: "bg-blue-100 text-blue-600",
     }
-  ];
+  ]);
 
+  const fetchPlantsData = async () => {
+    setIsLoading(true);
+    try {
+      const response = await api.get('plants', {
+        params: { per_page: 10, page: 1 }
+      });
+
+      const payload = response.data ?? [];
+      const items = Array.isArray(payload) ? payload : payload.data ?? [];
+      
+      setPlants(items);
+
+      // Calculate stats from the data
+      const totalPlants = items.length;
+      const estimatedCounts = items.reduce((sum, plant) => {
+        return sum + (parseInt(plant.estimated_count) || 0);
+      }, 0);
+
+      setStats([
+        {
+          title: "Total Plants",
+          value: totalPlants.toString(),
+          icon: FaLeaf,
+          color: "bg-green-100 text-green-600",
+        },
+        {
+          title: "Estimated Counts",
+          value: estimatedCounts.toLocaleString(),
+          icon: FaUsers,
+          color: "bg-blue-100 text-blue-600",
+        }
+      ]);
+    } catch (error) {
+      console.error(error);
+      toast.error("Unable to load dashboard data. Please try again.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   useEffect(() => {
-    // TODO fetch plants data from server
+    fetchPlantsData();
   }, []);
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <PlantLoading size="large" text="Loading your plants..." variant="spinner" />
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -81,20 +131,20 @@ function Dashboard() {
                   className="border-b border-gray-100 hover:bg-gray-50"
                 >
                   <td className="py-3 px-4 text-sm text-gray-600">
-                    {plant.name}
+                    {plant.name || "-"}
                   </td>
                   <td className="py-3 px-4 text-sm text-gray-800">
-                    {plant.variety}
+                    {plant.variety || "-"}
                   </td>
                   <td className="py-3 px-4 text-sm text-gray-600">
-                    {plant.estimated_count}
+                    {plant.estimated_count || "-"}
                   </td>
                   <td className="py-3 px-4 text-sm text-gray-800 font-medium">
-                    {new Date(plant.date_planted).toLocaleDateString("en-US", {
+                    {plant.date_planted ? new Date(plant.date_planted).toLocaleDateString("en-US", {
                       year: "numeric",
                       month: "long",
                       day: "numeric",
-                    })}
+                    }) : "-"}
                   </td>
                 </tr>
               ))}

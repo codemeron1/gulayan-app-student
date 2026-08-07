@@ -14,38 +14,88 @@ function Records() {
   const [dataToUpdate, setDataToUpdate] = useState(null);
   const [isEditRecord, setIsEditRecord] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
   //pagination states
   const [currentPage, setCurrentPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
-  const observerTarget = useRef(null);
+  const [totalPages, setTotalPages] = useState(1);
   const isInInitialMount = useRef(true);
+  const PAGE_SIZE = 10;
 
-  const handleSearchPlants = async () => {
-    // TODO search from the the backend; in case that all records is not yet loaded
-  }
+  const handleSearchPlants = useCallback(async () => {
+    if (!searchTerm.trim()) return;
+    
+    setIsLoading(true);
+    try {
+      const response = await api.get(`plants/search?q=${encodeURIComponent(searchTerm)}`);
+      setRecords(response.data);
+      setHasMore(false); // Disable pagination during search
+    } catch (error) {
+      console.error('Search error:', error);
+      toast.error('Error searching records');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [searchTerm]);
   const handleLoadRecords = async (page = 1, append = false) => {
-    //TODO: load the data from the database
-    //TODO: implement paginated data loading
+    if (isLoading || isLoadingMore) {
+      return;
+    }
+
+    if (append) {
+      setIsLoadingMore(true);
+    } else {
+      setIsLoading(true);
+    }
+
+    try {
+      const response = await api.get('plants', {
+        params: { page, per_page: PAGE_SIZE }
+      });
+
+      const payload = response.data ?? [];
+      const items = Array.isArray(payload) ? payload : payload.data ?? [];
+      const meta = payload.meta ?? response.data?.meta;
+
+      setRecords((prevRecords) => (append ? [...prevRecords, ...items] : items));
+      
+      // Update pagination state
+      if (meta) {
+        setCurrentPage(meta.current_page);
+        setTotalPages(meta.last_page);
+        setHasMore(meta.current_page < meta.last_page);
+      } else {
+        setCurrentPage(page);
+        setHasMore(items.length >= PAGE_SIZE);
+      }
+    } catch (error) {
+      console.error(error);
+      toast.error("Unable to load records. Please try again.");
+    } finally {
+      setIsLoading(false);
+      setIsLoadingMore(false);
+    }
   }
   const handleAddRecord = async (formData) => {
     try {
-      //TODO: make add new record functional
+      const response = await api.post('plants', formData);
+      setRecords([response.data, ...records]);
+      setIsModalOpen(false);
       toast.success("New record saved.");
     } catch (error) {
       console.error(error);
-      toast.error("Error encountered while saving record.");
+      toast.error(error?.message || "Error encountered while saving record.");
+      throw error;
     }
-
-    setIsModalOpen(false)
   }
-  const handleUpdateRecord = async (data) => {
+  const handleUpdateRecord = async (formData) => {
     try {
-      //TODO make update record functional
+      const response = await api.put(`plants/${dataToUpdate.id}`, formData);
+      setRecords(records.map(record => record.id === dataToUpdate.id ? response.data : record));
       toast.success("Plant data updated.");
     } catch (error) {
       console.error(error);
-      toast.error("Error encountered during update.");
+      toast.error(error?.message || "Error encountered during update.");
     } finally {
       setIsEditRecord(false);
     }
@@ -54,8 +104,8 @@ function Records() {
     try {
       const isDelete = confirm("Are you sure you want to delete this record?");
       if (isDelete) {
-        await api.delete(`plants/${data.id}`, data);
-        setRecords(prev => prev?.filter( val => data.id !== val.id))
+        await api.delete(`plants/${data.id}`);
+        setRecords(prev => prev?.filter(val => data.id !== val.id));
         toast.success("Plant data deleted.");
       }
     } catch (error) {
@@ -68,42 +118,10 @@ function Records() {
     record.variety?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     record.seedling_source?.toLowerCase().includes(searchTerm.toLowerCase())
   );
-  const loadMore = useCallback(() => {
-    if (!isLoadingMore && hasMore && !searchTerm) {
-      const nextPage = currentPage + 1;
-      setCurrentPage(nextPage);
-      handleLoadRecords(nextPage, true);
-    }
-  }, [isLoadingMore, hasMore, currentPage, searchTerm]);
-
   // initial record loading
   useEffect(() => {
-    handleLoadRecords(1, false);
+    handleLoadRecords(1);
   }, []);
-  // intersection observer for infine scroll
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0].isIntersecting) {
-          loadMore();
-        }
-      }, { threshold: 0.1 }
-    );
-
-    const currentTarget = observerTarget.current;
-
-    if (currentTarget) {
-      observer.observe(currentTarget);
-    } else {
-      console.log("No target to observer.");
-    }
-
-    return () => {
-      if (currentTarget) {
-        observer.unobserve(currentTarget);
-      }
-    }
-  }, [loadMore]);
   // reset pagination when searching
   useEffect(() => {
     if (isInInitialMount.current) {
@@ -111,14 +129,13 @@ function Records() {
       return;
     }
     if (searchTerm) {
-      setCurrentPage(1);
-      setHasMore(false);
+      handleSearchPlants();
     } else {
       setCurrentPage(1);
       setHasMore(true);
-      handleLoadRecords(1, false);
+      handleLoadRecords(1);
     }
-  }, [searchTerm]);
+  }, [searchTerm, handleSearchPlants]);
 
   return (
     <div>
@@ -150,7 +167,6 @@ function Records() {
       </div>
 
       {/* Records Table */}
-      {/* TODO implement pagination plants table */}
       <div className="bg-white rounded-lg shadow-md border border-gray-100 overflow-hidden">
         <div className="overflow-x-auto max-h-[580px] overflow-y-auto">
           <table className="relative w-full">
@@ -205,27 +221,6 @@ function Records() {
                         </tr>
                       ))}
 
-                      {/* loading more indicator */}
-                      {
-                        isLoadingMore && (
-                          <tr>
-                            <td colSpan={8} className='py-6'>
-                              <PlantLoading size='lg' variant='pulse' text="Loading more records..." />
-                            </td>
-                          </tr>
-                        )
-                      }
-                      {/* intersection observer target */}
-                      {
-                        !searchTerm && hasMore && !isLoadingMore && (
-                          <tr ref={observerTarget}>
-                            <td colSpan={8} className='py-4 text-center text-gray-400 text-sm'>
-                              Scroll for more...
-                            </td>
-                          </tr>
-                        )
-                      }
-
                     </>
                   )
               }
@@ -239,12 +234,40 @@ function Records() {
           </div>
         )}
 
-        {/* End of Records Indicator */}
-        {!hasMore && records.length > 0 && !searchTerm && (
-          <div className="text-center py-4 text-gray-400 text-sm border-t border-gray-100">
-            No more records to load
+        <div className="flex flex-col gap-2 px-6 py-4 border-t border-gray-100 sm:flex-row sm:items-center sm:justify-between">
+          <span className="text-sm text-gray-500">
+            Page {currentPage}{totalPages ? ` of ${totalPages}` : ''}
+          </span>
+
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const prevPage = currentPage - 1;
+                if (prevPage >= 1) {
+                  handleLoadRecords(prevPage);
+                }
+              }}
+              disabled={currentPage === 1 || isLoading}
+              className="rounded-lg bg-gray-100 px-4 py-2 text-sm font-semibold text-gray-700 transition duration-150 hover:bg-gray-200 disabled:cursor-not-allowed disabled:bg-gray-200"
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const nextPage = currentPage + 1;
+                if (hasMore) {
+                  handleLoadRecords(nextPage);
+                }
+              }}
+              disabled={!hasMore || isLoading}
+              className="rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white transition duration-150 hover:bg-green-700 disabled:cursor-not-allowed disabled:bg-gray-300"
+            >
+              Next
+            </button>
           </div>
-        )}
+        </div>
       </div>
 
       {/* Modal */}
